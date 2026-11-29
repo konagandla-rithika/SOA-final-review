@@ -1,0 +1,16 @@
+# Activated with SPRING_PROFILES_ACTIVE=demo,postgres (Docker Compose and AWS).
+# One PostgreSQL server, one schema per service - no service touches another's tables.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:hospitality}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USER:hospitality}
+    password: ${DB_PASSWORD:hospitality}
+    hikari:
+      connection-init-sql: CREATE SCHEMA IF NOT EXISTS auth
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: auth

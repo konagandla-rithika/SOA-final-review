@@ -1,0 +1,10 @@
+{
+  "id": 2,
+  "roomNumber": "102",
+  "type": "DOUBLE",
+  "status": "AVAILABLE",
+  "basePrice": 3000.00,
+  "capacity": 2,
+  "floorNumber": 1,
+  "amenities": "WiFi,TV"
+}

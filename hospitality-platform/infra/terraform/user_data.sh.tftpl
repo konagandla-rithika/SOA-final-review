@@ -1,0 +1,47 @@
+#!/bin/bash
+# First-boot provisioning for the Docker host. Rendered by Terraform.
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL "https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+mkdir -p /opt/hospitality
+cd /opt/hospitality
+
+cat > docker-compose.yml <<'COMPOSE'
+${compose_yaml}
+COMPOSE
+
+umask 077
+cat > .env <<ENVFILE
+ECR_REGISTRY=${ecr_registry}
+IMAGE_TAG=latest
+DB_HOST=${db_host}
+DB_NAME=${db_name}
+DB_USER=${db_user}
+DB_PASSWORD=${db_password}
+JWT_SECRET=${jwt_secret}
+INTERNAL_TOKEN=${internal_tok}
+ENVFILE
+umask 022
+
+# Pull the latest images and (re)start the stack. Re-run by scripts/aws-deploy.sh through SSM.
+cat > deploy.sh <<'DEPLOY'
+#!/bin/bash
+set -euo pipefail
+cd /opt/hospitality
+set -a; source .env; set +a
+aws ecr get-login-password --region ${region} | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+docker compose pull
+docker compose up -d --remove-orphans
+docker image prune -f
+DEPLOY
+chmod +x deploy.sh
+
+# Images may not be pushed yet on first boot; that is fine, aws-deploy.sh runs deploy.sh afterwards.
+./deploy.sh || echo "Images not available yet - run scripts/aws-deploy.sh"

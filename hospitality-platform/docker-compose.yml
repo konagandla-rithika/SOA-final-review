@@ -1,0 +1,73 @@
+# Local full-stack run:  docker compose up --build   ->   http://localhost:8080
+# Same images and PostgreSQL profile that run on AWS.
+x-common-env: &common-env
+  SPRING_PROFILES_ACTIVE: demo,postgres
+  EUREKA_URL: http://discovery-server:8761/eureka/
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-internal-token-0123456789-abcdef}
+  JWT_SECRET: ${JWT_SECRET:-local-jwt-secret-key-for-hs256-0123456789-abcdef}
+  DB_HOST: postgres
+  DB_NAME: hospitality
+  DB_USER: hospitality
+  DB_PASSWORD: ${DB_PASSWORD:-hospitality}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hospitality
+      POSTGRES_USER: hospitality
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hospitality}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hospitality -d hospitality"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  discovery-server:
+    build: { context: ., args: { MODULE: discovery-server } }
+    ports: ["8761:8761"]
+    restart: unless-stopped
+
+  auth-service:
+    build: { context: ., args: { MODULE: auth-service } }
+    environment: *common-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      discovery-server: { condition: service_started }
+    restart: unless-stopped
+
+  room-service:
+    build: { context: ., args: { MODULE: room-service } }
+    environment: *common-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      discovery-server: { condition: service_started }
+    restart: unless-stopped
+
+  pricing-service:
+    build: { context: ., args: { MODULE: pricing-service } }
+    environment: *common-env
+    depends_on:
+      discovery-server: { condition: service_started }
+    restart: unless-stopped
+
+  reservation-service:
+    build: { context: ., args: { MODULE: reservation-service } }
+    environment: *common-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      discovery-server: { condition: service_started }
+    restart: unless-stopped
+
+  api-gateway:
+    build: { context: ., args: { MODULE: api-gateway } }
+    environment: *common-env
+    ports: ["8080:8080"]
+    depends_on:
+      discovery-server: { condition: service_started }
+    restart: unless-stopped
+
+volumes:
+  pgdata:

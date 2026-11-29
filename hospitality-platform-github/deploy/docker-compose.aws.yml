@@ -1,0 +1,47 @@
+# Runs on the EC2 host created by infra/terraform. Images come from ECR; the database is RDS.
+# Variables are read from /opt/hospitality/.env, which Terraform writes at first boot.
+x-common-env: &common-env
+  SPRING_PROFILES_ACTIVE: demo,postgres
+  EUREKA_URL: http://discovery-server:8761/eureka/
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+  JWT_SECRET: ${JWT_SECRET}
+  DB_HOST: ${DB_HOST}
+  DB_NAME: ${DB_NAME}
+  DB_USER: ${DB_USER}
+  DB_PASSWORD: ${DB_PASSWORD}
+
+services:
+  discovery-server:
+    image: ${ECR_REGISTRY}/hospitality/discovery-server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  auth-service:
+    image: ${ECR_REGISTRY}/hospitality/auth-service:${IMAGE_TAG:-latest}
+    environment: *common-env
+    depends_on: [discovery-server]
+    restart: unless-stopped
+
+  room-service:
+    image: ${ECR_REGISTRY}/hospitality/room-service:${IMAGE_TAG:-latest}
+    environment: *common-env
+    depends_on: [discovery-server]
+    restart: unless-stopped
+
+  pricing-service:
+    image: ${ECR_REGISTRY}/hospitality/pricing-service:${IMAGE_TAG:-latest}
+    environment: *common-env
+    depends_on: [discovery-server]
+    restart: unless-stopped
+
+  reservation-service:
+    image: ${ECR_REGISTRY}/hospitality/reservation-service:${IMAGE_TAG:-latest}
+    environment: *common-env
+    depends_on: [discovery-server]
+    restart: unless-stopped
+
+  api-gateway:
+    image: ${ECR_REGISTRY}/hospitality/api-gateway:${IMAGE_TAG:-latest}
+    environment: *common-env
+    ports: ["80:8080"]          # the only thing exposed to the internet
+    depends_on: [discovery-server]
+    restart: unless-stopped

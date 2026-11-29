@@ -1,0 +1,30 @@
+name: Deploy to AWS
+
+# Manual trigger. Needs repository secrets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+# and the variables AWS_REGION and EC2_INSTANCE_ID (printed by `terraform output`).
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push images
+        run: |
+          for svc in discovery-server api-gateway auth-service room-service reservation-service pricing-service; do
+            docker build --build-arg MODULE=$svc -t ${{ steps.ecr.outputs.registry }}/hospitality/$svc:latest .
+            docker push ${{ steps.ecr.outputs.registry }}/hospitality/$svc:latest
+          done
+      - name: Restart the stack on EC2
+        run: |
+          aws ssm send-command --instance-ids "${{ vars.EC2_INSTANCE_ID }}" \
+            --document-name AWS-RunShellScript \
+            --parameters 'commands=["/opt/hospitality/deploy.sh"]'
